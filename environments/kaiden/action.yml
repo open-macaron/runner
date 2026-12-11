@@ -1,0 +1,178 @@
+name: kaiden environment
+description: >
+  Kaiden (openkaiden/kaiden): the checkout's dependencies installed and the application built from
+  it, then started with Electron on a virtual display with the Chrome DevTools Protocol on port 9222.
+  The agent drives it through electron-test-mcp, and can rebuild and restart it after changing the
+  code. Linux: ubuntu-26.04, set up as Kaiden's own e2e job (rootless Podman 5 with pasta and its
+  socket, crun 1.28, KVM for the OpenShell gateway, uv, Xvfb), optionally Ollama with a small model.
+  Windows: windows-2025, the runner's desktop, Podman with a running WSL machine. Runs before the
+  agent gets any key.
+inputs:
+  work:
+    description: Path of the upstream checkout.
+    required: true
+  params:
+    description: >
+      JSON object (string values). Optional "inference": "ollama" (Linux) to install Ollama and pull
+      "model" (default granite3.2:2b), so the agent can try chat flows: a run holds no provider key
+      to configure in Kaiden.
+    required: false
+    default: "{}"
+runs:
+  using: composite
+  steps:
+    - name: paths
+      shell: bash
+      env:
+        WORK: ${{ inputs.work }}
+      run: |
+        set -euo pipefail
+        env_dir="$RUNNER_TEMP/macaron-env"
+        mkdir -p "$env_dir"
+        {
+          echo "MACARON_ENV=$env_dir"
+          echo "MACARON_WORK=$WORK"
+          # Read on Windows (and macOS): on Linux Kaiden follows XDG (~/.config/kaiden, ~/.local/share/kaiden).
+          echo "KAIDEN_HOME_DIR=$RUNNER_TEMP/kaiden-home"
+        } >> "$GITHUB_ENV"
+
+    # Electron, its build and Podman images don't fit the runner's free disk otherwise (Kaiden's e2e job).
+    - name: free disk space
+      if: runner.os == 'Linux'
+      uses: podman-desktop/e2e/.github/actions/disk-cleanup@fe42dc2bd7b4aa6047e5d1f44c44adfded29baca
+
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version-file: ${{ inputs.work }}/.nvmrc
+
+    - name: dependencies
+      shell: bash
+      working-directory: ${{ inputs.work }}
+      run: corepack enable && pnpm install --frozen-lockfile
+
+    - name: build Kaiden from the checkout
+      shell: bash
+      working-directory: ${{ inputs.work }}
+      run: pnpm build >"$MACARON_ENV/build.log" 2>&1 || { tail -60 "$MACARON_ENV/build.log"; exit 1; }
+
+    # As Kaiden's e2e job (.github/workflows/e2e-test-job.yaml): crun older than 1.14.3 rejects the
+    # OCI runtime spec of Podman >= 5.6.2 (containers/podman#27272).
+    - name: crun 1.28
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        set -euo pipefail
+        curl -fsSL -o "$RUNNER_TEMP/crun" https://github.com/containers/crun/releases/download/1.28/crun-1.28-linux-amd64
+        echo "2aa6b7024a9c9f153895c0d11ae233d3758f54844011c3a039e3e89048d01d42  $RUNNER_TEMP/crun" | sha256sum -c -
+        sudo install -m 0755 "$RUNNER_TEMP/crun" /usr/bin/crun
+        crun --version | head -1
+
+    # The MCP servers Kaiden spawns are often Python packages run with uvx.
+    - name: uv
+      if: runner.os == 'Linux'
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+    # The OpenShell gateway (Kaiden's agent sandboxes) runs VMs on Linux: KVM for the runner user,
+    # as GitHub documents for Android emulators.
+    - name: KVM
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+        sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+        ls -l /dev/kvm
+
+    # OpenShell fails closed unless Podman reports rootlessNetworkCmd=pasta (Podman 5, ubuntu-26.04).
+    - name: Podman socket
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        set -euo pipefail
+        systemctl --user enable --now podman.socket
+        echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
+        helper="$(podman info --format '{{.Host.RootlessNetworkCmd}}' 2>/dev/null || true)"
+        echo "podman $(podman version --format '{{.Client.Version}}'), rootlessNetworkCmd=${helper:-missing}"
+        [[ "$helper" == pasta ]] || echo "::warning::OpenShell needs rootlessNetworkCmd=pasta: sandboxes won't start (run on ubuntu-26.04)"
+
+    - name: Podman and its machine
+      if: runner.os == 'Windows'
+      uses: redhat-actions/podman-install@aea6ff44f2a4a82da13d22061ce73443a125925d
+      with:
+        github-token: ${{ github.token }}
+    - name: Podman on the PATH
+      if: runner.os == 'Windows'
+      shell: bash
+      # The installer's user-scope location: podman-install only adds it to its own step's PATH.
+      run: |
+        echo "$LOCALAPPDATA\Programs\Podman" >> "$GITHUB_PATH"
+        "$LOCALAPPDATA/Programs/Podman/podman" machine list
+
+    - name: inference parameters
+      id: inference
+      shell: bash
+      env:
+        PARAMS: ${{ inputs.params }}
+      run: |
+        set -euo pipefail
+        provider="$(jq -r '.inference // "none"' <<<"$PARAMS")"
+        model="$(jq -r '.model // "granite3.2:2b"' <<<"$PARAMS")"
+        [[ "$model" =~ ^[A-Za-z0-9._/-]+(:[A-Za-z0-9._-]+)?$ ]] || { echo "invalid model: $model" >&2; exit 1; }
+        if [[ "$provider" == ollama && "$RUNNER_OS" != Linux ]]; then echo "::warning::Ollama is set up on Linux only"; provider=none; fi
+        echo "provider=$provider" >> "$GITHUB_OUTPUT"
+        echo "model=$model" >> "$GITHUB_OUTPUT"
+    # No cache: the job runs the agent afterwards, and a cache saved after it could be poisoned.
+    - name: Ollama
+      if: steps.inference.outputs.provider == 'ollama'
+      uses: ai-action/setup-ollama@71ea83e32be8721c648fa946c5da9853679a3803 # v2
+    - name: Ollama model
+      if: steps.inference.outputs.provider == 'ollama'
+      shell: bash
+      env:
+        MODEL: ${{ steps.inference.outputs.model }}
+      run: |
+        set -euo pipefail
+        for _ in $(seq 1 30); do ollama list >/dev/null 2>&1 && break; sleep 2; done
+        for attempt in 1 2 3; do ollama pull "$MODEL" >"$MACARON_ENV/ollama-pull.log" 2>&1 && break; sleep $((attempt * 10)); done
+        ollama list | grep -q "^$MODEL" || { tail -20 "$MACARON_ENV/ollama-pull.log"; exit 1; }
+        echo "OLLAMA_MODEL=$MODEL" >> "$GITHUB_ENV"
+
+    - name: tools for the agent
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$MACARON_ENV/tools"
+        cp "$ACTION_PATH/tools/package.json" "$ACTION_PATH/tools/package-lock.json" "$ACTION_PATH/tools/screenshot.mjs" "$MACARON_ENV/tools/"
+        npm ci --prefix "$MACARON_ENV/tools" --no-fund --no-audit --omit=dev
+        jq -n --arg server "$MACARON_ENV/tools/node_modules/electron-test-mcp/dist/index.js" \
+          '{ mcpServers: { "kaiden-mcp": { type: "stdio", command: "node", args: [$server] } } }' > "$MACARON_ENV/mcp.json"
+        cp "$ACTION_PATH/AGENTS.md" "$MACARON_ENV/AGENTS.md"
+        cp "$ACTION_PATH/kaiden.sh" "$MACARON_ENV/kaiden.sh"
+
+    - name: virtual display
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        Xvfb :99 -screen 0 1600x1000x24 >"$MACARON_ENV/xvfb.log" 2>&1 &
+        echo "DISPLAY=:99" >> "$GITHUB_ENV"
+
+    - name: Kaiden (CDP on 9222)
+      shell: bash
+      run: |
+        set -euo pipefail
+        # As Kaiden's e2e tests, plus no telemetry and no update checks. Linux reads the XDG
+        # directory, Windows KAIDEN_HOME_DIR.
+        if [[ "$RUNNER_OS" == Linux ]]; then config="$HOME/.config/kaiden"; else config="$KAIDEN_HOME_DIR/configuration"; fi
+        mkdir -p "$config"
+        cat > "$config/settings.json" <<'JSON'
+        {
+          "preferences.OpenDevTools": "none",
+          "extensions.autoUpdate": false,
+          "extensions.autoCheckUpdates": false,
+          "telemetry.enabled": false,
+          "telemetry.check": true
+        }
+        JSON
+        echo "KAIDEN_SETTINGS=$config/settings.json" >> "$GITHUB_ENV"
+        bash "$MACARON_ENV/kaiden.sh" --no-build
