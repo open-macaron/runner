@@ -42,6 +42,19 @@ const centerPixel = (file) =>
     g.drawImage(img, 0, 0);
     return [...g.getImageData(img.width >> 1, img.height >> 1, 1, 1).data].slice(0, 3);
   }, readFileSync(file).toString("base64"));
+// Reads the bottom-left pixel (page background, below the fold spacer).
+const cornerPixel = (file) =>
+  page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = img.width;
+    c.height = img.height;
+    const g = c.getContext("2d");
+    g.drawImage(img, 0, 0);
+    return [...g.getImageData(0, img.height - 1, 1, 1).data].slice(0, 3);
+  }, readFileSync(file).toString("base64"));
 const themes = ["light", "dark", "hc-light", "hc-dark"];
 
 const tests = {
@@ -66,7 +79,8 @@ const tests = {
     assert.equal(r.status, 0, r.stderr);
     const files = themes.map((t) => join(dir, `all-${t}.png`));
     assert.deepEqual(r.stdout.trim().split("\n"), files.map((f) => `saved ${f}`));
-    assert.equal(new Set(files.map((f) => readFileSync(f).toString("base64"))).size, 4);
+    const bg = { light: [255, 255, 255], dark: [17, 17, 17], "hc-light": [255, 253, 224], "hc-dark": [0, 0, 0] };
+    for (const [i, t] of themes.entries()) assert.deepEqual(await cornerPixel(files[i]), bg[t], t);
     assert.equal(await appearance(), "dark");
   },
   async "--themes light,dark --selector"() {
@@ -122,6 +136,29 @@ const tests = {
   },
   async "--scale Infinity / 9"() {
     for (const bad of ["Infinity", "9", "0"]) assert.equal(run("--out", join(dir, "b.png"), "--scale", bad).status, 2, bad);
+  },
+  async "--themes with spaces and repeats"() {
+    const out = join(dir, "sp.png");
+    const r = run("--out", out, "--themes", " light, dark,light ");
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(r.stdout.trim().split("\n"), ["light", "dark"].map((t) => `saved ${join(dir, `sp-${t}.png`)}`));
+  },
+  async "--scale / --themes need a .png --out"() {
+    for (const extra of [["--scale", "2"], ["--themes", "light"]]) {
+      for (const out of ["x.jpg", "x"]) {
+        const r = run("--out", join(dir, out), ...extra);
+        assert.equal(r.status, 2, `${out} ${extra}`);
+        assert.ok(!existsSync(join(dir, out)), out);
+      }
+    }
+  },
+  async "--themes fails if the theme never applies"() {
+    await page.evaluate(() => { window.__update = window.updateConfigurationValue; window.updateConfigurationValue = async () => {}; });
+    const r = run("--out", join(dir, "never.png"), "--themes", "light");
+    await page.evaluate(() => { window.updateConfigurationValue = window.__update; });
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /theme light was not applied/);
+    assert.ok(!existsSync(join(dir, "never-light.png")));
   },
   async "--themes nope"() {
     const r = run("--out", join(dir, "nope.png"), "--themes", "nope");

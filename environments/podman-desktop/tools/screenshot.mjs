@@ -6,21 +6,25 @@
 //
 // --scale N   captures at N times the pixels (device scale factor), then restores the window.
 // --themes    captures once per theme into FILE-<theme>.png, then restores the original theme.
+// Both write PNG, so they need an --out ending in .png.
 import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
 
 const USAGE = "usage: screenshot.mjs --out FILE.png [--selector CSS] [--scale N] [--themes all|light,dark,hc-light,hc-dark]";
 const ALL_THEMES = ["light", "dark", "hc-light", "hc-dark"];
-const THEME_SETTLE_MS = 1200;
+const THEME_TIMEOUT_MS = 10_000;
 
 const { values } = parseArgs({
   options: { out: { type: "string" }, selector: { type: "string" }, scale: { type: "string" }, themes: { type: "string" } },
 });
 const scale = values.scale === undefined ? undefined : Number(values.scale);
-const themes = values.themes === undefined ? undefined : values.themes === "all" ? ALL_THEMES : values.themes.split(",");
+// Tolerates spaces ("light, dark") and drops repeats, which would overwrite the same file.
+const themeList = values.themes?.split(",").map((theme) => theme.trim());
+const themes = themeList === undefined ? undefined : themeList.join() === "all" ? ALL_THEMES : [...new Set(themeList)];
 if (
   values.out === undefined ||
+  ((scale !== undefined || themes !== undefined) && !/\.png$/i.test(values.out)) ||
   (scale !== undefined && !(Number.isFinite(scale) && scale > 0 && scale <= 4)) ||
   (themes !== undefined && (themes.length === 0 || !themes.every((theme) => ALL_THEMES.includes(theme))))
 ) {
@@ -61,6 +65,24 @@ try {
   };
 
   const setTheme = (theme) => page.evaluate((t) => window.updateConfigurationValue("preferences.appearance", t), theme);
+  // Waits until the renderer has applied the theme rather than sleeping: every color the theme
+  // defines (window.listColors) is the :root CSS variable, and <html> has the dark class exactly
+  // for dark themes. Then two frames, so the new colors are painted.
+  const waitForTheme = async (theme) => {
+    const expected = await page.evaluate((t) => window.listColors(t), theme);
+    const applied = ({ dark, expected }) => {
+      const norm = (value) => value.replace(/\s+/g, "").toLowerCase();
+      const root = getComputedStyle(document.documentElement);
+      return (
+        document.documentElement.classList.contains("dark") === dark &&
+        expected.every((color) => norm(root.getPropertyValue(color.cssVar)) === norm(color.value))
+      );
+    };
+    await page
+      .waitForFunction(applied, { dark: theme.endsWith("dark"), expected }, { timeout: THEME_TIMEOUT_MS })
+      .catch(() => { throw new Error(`theme ${theme} was not applied within ${THEME_TIMEOUT_MS / 1000}s`); });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  };
   const original = themes === undefined ? undefined : await page.evaluate(() => window.getConfigurationValue("preferences.appearance"));
   let cdp;
   try {
@@ -75,8 +97,8 @@ try {
     } else {
       for (const theme of themes) {
         await setTheme(theme);
-        await page.waitForTimeout(THEME_SETTLE_MS);
-        const path = values.out.replace(/(\.png)?$/i, `-${theme}.png`);
+        await waitForTheme(theme);
+        const path = values.out.replace(/\.png$/i, `-${theme}.png`);
         await capture(path, cdp);
         console.log(`saved ${path}`);
       }
