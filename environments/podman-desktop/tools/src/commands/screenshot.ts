@@ -1,9 +1,9 @@
-// Saves a screenshot of Podman Desktop's window, or of one element. The agent then hands the file to
+// Saves a screenshot of the app's window, or of one element. The agent then hands the file to
 // `macaron-agent attach`.
 import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import type { CDPSession, Page } from "playwright";
-import { withPodmanDesktop } from "../lib/app.ts";
+import { APP, withApp } from "../lib/app.ts";
 import { type Command, UsageError } from "../lib/command.ts";
 import { applyTheme, getTheme, parseThemes, setTheme, type Theme } from "../lib/theme.ts";
 
@@ -19,7 +19,7 @@ interface Options {
 
 const screenshot: Command = {
   summary: "save a screenshot of the window, or of one element",
-  usage: `screenshot --out FILE.png [--selector CSS] [--scale N] [--themes all|light,dark,hc-light,hc-dark]
+  usage: `screenshot --out FILE.png [--selector CSS] [--scale N] [--themes all|${APP.themes.join(",")}]
 
   --selector CSS  only the first element that matches
   --scale N       N times the pixels (up to ${MAX_SCALE}); the window is restored afterwards
@@ -27,7 +27,7 @@ const screenshot: Command = {
   --scale and --themes write PNG, so they need an --out ending in .png.`,
   async run(args) {
     const options = parseOptions(args);
-    await withPodmanDesktop((page) => capture(page, options));
+    await withApp((page) => capture(page, options));
   },
 };
 export default screenshot;

@@ -129,6 +129,23 @@ test("a failed capture still restores theme and scale", async () => {
   assert.equal(await devicePixelRatio(), 1);
 });
 
+// As the kaiden environment sets it up: no high-contrast themes.
+const KAIDEN = { MACARON_APP_NAME: "Kaiden", MACARON_APP_RESTART: 'bash "$MACARON_ENV/kaiden.sh"', MACARON_APP_THEMES: "light,dark" };
+
+test("MACARON_APP_THEMES: --themes all is the app's themes", async () => {
+  const r = await app.cliAs(KAIDEN, "screenshot", "--out", out("kaiden.png"), "--themes", "all");
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split("\n"), ["light", "dark"].map((theme) => `saved ${out(`kaiden-${theme}.png`)}`));
+  assert.ok(!existsSync(out("kaiden-hc-light.png")));
+});
+
+test("MACARON_APP_THEMES: a theme the app doesn't have is wrong usage", async () => {
+  const r = await app.cliAs(KAIDEN, "screenshot", "--out", out("hc.png"), "--themes", "hc-dark");
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /--themes: "all", or a list of light, dark \(Kaiden's themes\)/);
+  assert.match(r.stderr, /usage: cli\.ts screenshot .*--themes all\|light,dark\]/);
+});
+
 test("wrong usage exits 2 and writes nothing", async () => {
   const cases: string[][] = [
     [],

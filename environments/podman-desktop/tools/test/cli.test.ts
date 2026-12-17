@@ -41,3 +41,12 @@ test("no Podman Desktop: one line saying so, exit 1", async () => {
   assert.equal(r.status, 1);
   assert.equal(r.stderr.trim(), 'screenshot: no Podman Desktop on http://127.0.0.1:1: is it running? (bash "$MACARON_ENV/podman-desktop.sh")');
 });
+
+test("no app, as another environment names it: its name and restart command", async () => {
+  const r = await runCli("http://127.0.0.1:1", ["screenshot", "--out", "/tmp/pd-tools-never.png"], {
+    MACARON_APP_NAME: "Kaiden",
+    MACARON_APP_RESTART: 'bash "$MACARON_ENV/kaiden.sh"',
+  });
+  assert.equal(r.status, 1);
+  assert.equal(r.stderr.trim(), 'screenshot: no Kaiden on http://127.0.0.1:1: is it running? (bash "$MACARON_ENV/kaiden.sh")');
+});
