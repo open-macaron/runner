@@ -32,6 +32,10 @@ runs:
         {
           echo "MACARON_ENV=$env_dir"
           echo "MACARON_WORK=$WORK"
+          # Which app the tools CLI talks to (environments/podman-desktop/tools/src/lib/app.ts).
+          echo "MACARON_APP_NAME=Podman Desktop"
+          echo 'MACARON_APP_RESTART=bash "$MACARON_ENV/podman-desktop.sh"'
+          echo "MACARON_APP_THEMES=light,dark,hc-light,hc-dark"
           echo "PODMAN_DESKTOP_HOME_DIR=$home"
         } >> "$GITHUB_ENV"
 

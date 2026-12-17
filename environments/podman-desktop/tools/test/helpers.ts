@@ -23,15 +23,15 @@ export interface CliResult {
   stderr: string;
 }
 
-// cli.ts with these arguments and CDP_URL, the way the agent runs it. Asynchronous on purpose: a synchronous
+// cli.ts with these arguments, CDP_URL and any extra environment (MACARON_APP_*), the way the agent runs it. Asynchronous on purpose: a synchronous
 // spawn would stop this process from reading Playwright's pipe to the fake app's Chromium while the CLI talks
 // to that same Chromium, and a full pipe can stall both.
-export function runCli(cdpUrl: string, args: string[]): Promise<CliResult> {
+export function runCli(cdpUrl: string, args: string[], env: Record<string, string> = {}): Promise<CliResult> {
   return new Promise((resolve) => {
     execFile(
       process.execPath,
       [CLI, ...args],
-      { env: { ...process.env, CDP_URL: cdpUrl }, encoding: "utf8", timeout: 60_000 },
+      { env: { ...process.env, ...env, CDP_URL: cdpUrl }, encoding: "utf8", timeout: 60_000 },
       (error, stdout, stderr) => {
         const status = error === null ? 0 : typeof error.code === "number" ? error.code : null;
         resolve({ status, stdout, stderr });
@@ -46,6 +46,8 @@ export interface FakeApp {
   dir: string;
   // cli.ts with these arguments, connected to the fake app.
   cli(...args: string[]): Promise<CliResult>;
+  // The same, as an environment for another app sets it up (MACARON_APP_*).
+  cliAs(env: Record<string, string>, ...args: string[]): Promise<CliResult>;
   close(): Promise<void>;
 }
 
@@ -64,6 +66,7 @@ export async function startFakeApp(): Promise<FakeApp> {
     page,
     dir,
     cli: (...args) => runCli(`http://127.0.0.1:${port}`, args),
+    cliAs: (env, ...args) => runCli(`http://127.0.0.1:${port}`, args, env),
     close: () => context.close(),
   };
 }

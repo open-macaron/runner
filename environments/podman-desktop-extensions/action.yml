@@ -31,6 +31,10 @@ runs:
         {
           echo "MACARON_ENV=$env_dir"
           echo "MACARON_WORK=$WORK"
+          # Which app the tools CLI talks to (environments/podman-desktop/tools/src/lib/app.ts).
+          echo "MACARON_APP_NAME=Podman Desktop"
+          echo 'MACARON_APP_RESTART=bash "$MACARON_ENV/podman-desktop.sh"'
+          echo "MACARON_APP_THEMES=light,dark,hc-light,hc-dark"
           echo "PODMAN_DESKTOP_HOME_DIR=$home"
         } >> "$GITHUB_ENV"
 
@@ -91,7 +95,10 @@ runs:
         set -euo pipefail
         # The MCP server and Playwright, from the lockfile next to this action.
         mkdir -p "$MACARON_ENV/tools"
-        cp "$ACTION_PATH/tools/package.json" "$ACTION_PATH/tools/package-lock.json" "$ACTION_PATH/tools/screenshot.mjs" "$MACARON_ENV/tools/"
+        # The tools CLI of environments/podman-desktop/tools (tools/ links to it; run.yml copies the link as
+        # a folder). The whole src/, so a new command needs no change here. Node runs the TypeScript
+        # directly; --omit=dev leaves out typescript and the types, which only the tests use.
+        cp -R "$ACTION_PATH/tools/package.json" "$ACTION_PATH/tools/package-lock.json" "$ACTION_PATH/tools/src" "$MACARON_ENV/tools/"
         npm ci --prefix "$MACARON_ENV/tools" --no-fund --no-audit --omit=dev
         # Podman Desktop's mcp-testing skill: the agent prompt and the selectors of each screen.
         skill_checkout="$RUNNER_TEMP/podman-desktop-skill"

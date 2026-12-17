@@ -50,9 +50,10 @@ jobs:
     steps:
       - name: git as on Linux
         # Git for Windows checks files out with CRLF (scripts would break, and every file the agent
-        # touches would come back changed) and refuses paths longer than 260 characters.
+        # touches would come back changed), refuses paths longer than 260 characters, and checks
+        # links out as text files (an environment's tools/ link would break).
         if: runner.os == 'Windows'
-        run: git config --global core.autocrlf false && git config --global core.longpaths true
+        run: git config --global core.autocrlf false && git config --global core.longpaths true && git config --global core.symlinks true
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -96,7 +97,8 @@ jobs:
             *) echo "unknown environment source: $source" >&2; exit 1 ;;
           esac
           [[ -f "$from/action.yml" ]] || { echo "no environment at $from" >&2; exit 1; }
-          rm -rf .macaron/env && cp -R "$from" .macaron/env
+          # -L: an environment's links (tools/ -> ../podman-desktop/tools) point outside it, so copy what they point to.
+          rm -rf .macaron/env && cp -RL "$from" .macaron/env
           echo "params=$(jq -c .params <<<"$ENV_JSON")" >> "$GITHUB_OUTPUT"
       - name: environment
         if: inputs.full-environment == 'true'
