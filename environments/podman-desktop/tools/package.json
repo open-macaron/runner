@@ -1,7 +1,7 @@
 {
   "name": "macaron-podman-desktop-tools",
   "private": true,
-  "description": "The agent's tools for Podman Desktop: cli.ts (screenshot), run directly by Node 24 as TypeScript, the MCP server of Podman Desktop's mcp-testing skill, and Playwright. Pinned by package-lock.json.",
+  "description": "The agent's tools for Podman Desktop: cli.ts (screenshot, contrast with colorjs.io), run directly by Node 24 as TypeScript, the MCP server of Podman Desktop's mcp-testing skill, and Playwright. Pinned by package-lock.json.",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -12,6 +12,7 @@
     "check": "npm run typecheck && npm test"
   },
   "dependencies": {
+    "colorjs.io": "0.7.1",
     "electron-test-mcp": "0.1.0",
     "playwright": "1.64.0"
   },
