@@ -1,10 +1,15 @@
 {
   "name": "macaron-podman-desktop-tools",
   "private": true,
-  "description": "What the agent uses to drive Podman Desktop: the MCP server of Podman Desktop's mcp-testing skill, and Playwright for screenshots. Pinned by package-lock.json.",
+  "description": "What the agent uses to drive Podman Desktop: the MCP server of Podman Desktop's mcp-testing skill, Playwright for screenshots, pngjs and resvg-wasm for composites. Pinned by package-lock.json.",
   "type": "module",
+  "scripts": {
+    "test": "node compose.selftest.mjs"
+  },
   "dependencies": {
+    "@resvg/resvg-wasm": "2.6.2",
     "electron-test-mcp": "0.1.0",
-    "playwright": "1.64.0"
+    "playwright": "1.64.0",
+    "pngjs": "7.0.0"
   }
 }
