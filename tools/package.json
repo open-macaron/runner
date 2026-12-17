@@ -1,0 +1,12 @@
+{
+  "name": "macaron-tools",
+  "private": true,
+  "description": "Tools shared by environments, linked from each environment's tools/. Installed here only to run their self-tests; each environment's package.json installs what the agent needs.",
+  "type": "module",
+  "dependencies": {
+    "playwright": "1.64.0"
+  },
+  "scripts": {
+    "test": "node screenshot.selftest.mjs"
+  }
+}

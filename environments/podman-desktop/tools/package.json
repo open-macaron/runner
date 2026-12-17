@@ -6,8 +6,5 @@
   "dependencies": {
     "electron-test-mcp": "0.1.0",
     "playwright": "1.64.0"
-  },
-  "scripts": {
-    "test": "node screenshot.selftest.mjs"
   }
 }
