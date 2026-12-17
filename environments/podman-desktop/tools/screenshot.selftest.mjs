@@ -1,4 +1,4 @@
-// Self-test for screenshot.mjs against test/fake-app.html in Playwright's Chromium (port 9333, never 9222).
+// Self-test for screenshot.mjs against test/fake-app.html in Playwright's Chromium (a free CDP port, never 9222).
 //   npx playwright install chromium && npm test
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -10,10 +10,13 @@ import { chromium } from "playwright";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), "screenshot-selftest-"));
-const context = await chromium.launchPersistentContext(join(dir, "profile"), {
-  args: ["--remote-debugging-port=9333", "--window-size=800,600"],
+const profile = join(dir, "profile");
+// Port 0: Chromium picks a free port and writes it to DevToolsActivePort.
+const context = await chromium.launchPersistentContext(profile, {
+  args: ["--remote-debugging-port=0", "--window-size=800,600"],
   viewport: null,
 });
+const port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0];
 const page = context.pages()[0] ?? (await context.newPage());
 await page.goto(`file://${join(here, "test", "fake-app.html")}`);
 const viewportWidth = await page.evaluate(() => window.innerWidth);
@@ -21,7 +24,7 @@ const appearance = () => page.evaluate(() => window.getConfigurationValue("prefe
 
 const run = (...args) =>
   spawnSync("node", [join(here, "screenshot.mjs"), ...args], {
-    env: { ...process.env, CDP_URL: "http://127.0.0.1:9333" },
+    env: { ...process.env, CDP_URL: `http://127.0.0.1:${port}` },
     encoding: "utf8",
   });
 const width = (file) => readFileSync(file).readUInt32BE(16);
