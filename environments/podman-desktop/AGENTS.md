@@ -29,6 +29,8 @@ Podman Desktop was built from this repository's checkout (`pnpm build`) and is r
    ```
    Keep the files out of the repository checkout.
 
+Contrast is measured, never estimated: `node "$MACARON_ENV/tools/src/cli.ts" contrast --pairs 'FG,BG'` (any CSS colors, alpha composited) prints the WCAG ratio and AA/AAA results.
+
 Comparing two builds (a pull request and its base): `node "$MACARON_ENV/tools/src/cli.ts" compose --before A.png --after B.png --out F.png` turns the two captures into one image cropped to the change and the notes, labeled with `--label-before`/`--label-after` and annotated with `--annotate notes.json` (`compose --help` gives the format). `--scale` is the captures' scale (default 2, as from `screenshot --scale 2`; pass `--scale 1` for plain screenshots). Attach that composite rather than the raw captures.
 
 Logs: `$MACARON_ENV/podman-desktop.log` (the application), `$MACARON_ENV/build.log`, `$MACARON_ENV/machine-init.log`.
