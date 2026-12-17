@@ -1,6 +1,6 @@
 // Shared by the tests: test/fixtures/fake-app.html in Playwright's headless Chromium, standing in for Podman
 // Desktop, and cli.ts run against it the way the agent runs it.
-import { type SpawnSyncReturns, spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,12 +17,35 @@ declare global {
 const CLI = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 const FAKE_APP = new URL("fixtures/fake-app.html", import.meta.url);
 
+export interface CliResult {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+}
+
+// cli.ts with these arguments and CDP_URL, the way the agent runs it. Asynchronous on purpose: a synchronous
+// spawn would stop this process from reading Playwright's pipe to the fake app's Chromium while the CLI talks
+// to that same Chromium, and a full pipe can stall both.
+export function runCli(cdpUrl: string, args: string[]): Promise<CliResult> {
+  return new Promise((resolve) => {
+    execFile(
+      process.execPath,
+      [CLI, ...args],
+      { env: { ...process.env, CDP_URL: cdpUrl }, encoding: "utf8", timeout: 60_000 },
+      (error, stdout, stderr) => {
+        const status = error === null ? 0 : typeof error.code === "number" ? error.code : null;
+        resolve({ status, stdout, stderr });
+      },
+    );
+  });
+}
+
 export interface FakeApp {
   page: Page;
   // A fresh directory for the files a test writes.
   dir: string;
   // cli.ts with these arguments, connected to the fake app.
-  cli(...args: string[]): SpawnSyncReturns<string>;
+  cli(...args: string[]): Promise<CliResult>;
   close(): Promise<void>;
 }
 
@@ -40,12 +63,7 @@ export async function startFakeApp(): Promise<FakeApp> {
   return {
     page,
     dir,
-    cli: (...args) =>
-      spawnSync(process.execPath, [CLI, ...args], {
-        env: { ...process.env, CDP_URL: `http://127.0.0.1:${port}` },
-        encoding: "utf8",
-        timeout: 60_000,
-      }),
+    cli: (...args) => runCli(`http://127.0.0.1:${port}`, args),
     close: () => context.close(),
   };
 }
