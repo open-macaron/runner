@@ -12,6 +12,8 @@ Where [macaron-bot](https://github.com/open-macaron/macaron) agents run.
   - `kaiden`: [Kaiden](https://github.com/openkaiden/kaiden) built from the checkout and running with CDP on port 9222, driven with `electron-test-mcp` (Kaiden's own Playwright page objects as the selector reference), screenshots with `tools/screenshot.mjs`, rebuilt and restarted with `kaiden.sh`. Linux: `ubuntu-26.04` set up as Kaiden's e2e job (rootless Podman 5 with pasta and its socket, crun 1.28, KVM for the OpenShell gateway, uv), optionally Ollama serving a small model (`"inference": "ollama"`, `"model"`, default `granite3.2:2b`). Windows: `windows-2025`, with a running WSL machine.
 - `tools/` holds tools shared by environments, such as `screenshot.mjs`. An environment links to them from its own `tools/`; `run.yml` copies the environment with `cp -RL`, so the links become files. `npm test` in `tools/` runs their self-tests.
 
+An environment can test itself with a `test.sh` next to its `action.yml`. On every pull request, [`pr-check`](.github/workflows/pr-check.yaml) runs `bash test.sh` from that folder in its own job, on `ubuntu-26.04`. The script installs what it needs (Node, packages, browsers), and its exit code is the result. It gets no secrets and a read-only token, since pull requests from forks run their own `test.sh`. Keep it to the environment's own tools: no build of the project itself.
+
 `macaron-agent` is pinned by URL and sha256; bump it in a PR after verifying the release's attestation:
 
 ```sh

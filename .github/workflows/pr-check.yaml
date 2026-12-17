@@ -1,0 +1,76 @@
+name: pr-check
+
+# Each environment tests itself: an environment (a folder of environments/ with an action.yml) that has a
+# test.sh gets its own job, which runs `bash test.sh` from that folder. The script installs what it needs
+# and its exit code is the result; this workflow knows nothing about any environment.
+# Pull requests from forks run their own test.sh, so: pull_request (never pull_request_target), no
+# secrets, a read-only token.
+on:
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: pr-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      environments: ${{ steps.list.outputs.environments }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: environments with a test.sh
+        id: list
+        shell: bash
+        run: |
+          set -euo pipefail
+          environments="$(find environments -name action.yml -printf '%h\n' | sort \
+            | while read -r dir; do if [[ -f "$dir/test.sh" ]]; then echo "$dir"; fi; done \
+            | jq -Rcs 'split("\n") | map(select(. != ""))')"
+          echo "environments=$environments" >> "$GITHUB_OUTPUT"
+          jq . <<<"$environments"
+
+  test:
+    needs: discover
+    if: needs.discover.outputs.environments != '[]'
+    name: test (${{ matrix.environment }})
+    runs-on: ubuntu-26.04 # as the environments
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: ${{ fromJSON(needs.discover.outputs.environments) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: test.sh
+        shell: bash
+        working-directory: ${{ matrix.environment }}
+        run: bash test.sh
+
+  # One stable check to require in branch protection: the matrix jobs' names change with the environments.
+  pr-check:
+    needs: [discover, test]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: result
+        shell: bash
+        env:
+          DISCOVER: ${{ needs.discover.result }}
+          TEST: ${{ needs.test.result }}
+        run: |
+          echo "discover: $DISCOVER, test: $TEST"
+          [[ "$DISCOVER" == success && ( "$TEST" == success || "$TEST" == skipped ) ]]
