@@ -10,8 +10,11 @@ Podman Desktop is running (on a virtual display on Linux, on the runner's deskto
 **Evidence: screenshots of what you show.**
 1. Save a screenshot of the window, or of one element:
    ```sh
-   node "$MACARON_ENV/tools/screenshot.mjs" --out "$RUNNER_TEMP/editor.png" --selector 'CSS selector'
+   node "$MACARON_ENV/tools/src/cli.ts" screenshot --out "$RUNNER_TEMP/editor.png" --selector 'CSS selector'
    ```
+
+   Only when scale or theme matters: `--scale 2` captures at 2× pixels, `--themes all` (or `light,dark,hc-light,hc-dark` in any mix) writes one `FILE-<theme>.png` per theme and restores the original theme. Both need an `--out` ending in `.png`. `node "$MACARON_ENV/tools/src/cli.ts" --help` lists the tools (`contrast` for WCAG ratios, `compose` for before/after images).
+
 2. Attach it, and use the printed reference in your message or pull request body:
    ```sh
    macaron-agent attach "$RUNNER_TEMP/editor.png" --kind image --caption "What the screenshot shows"

@@ -32,6 +32,10 @@ runs:
         {
           echo "MACARON_ENV=$env_dir"
           echo "MACARON_WORK=$WORK"
+          # Which app the tools CLI talks to (environments/podman-desktop/tools/src/lib/app.ts).
+          echo "MACARON_APP_NAME=Kaiden"
+          echo 'MACARON_APP_RESTART=bash "$MACARON_ENV/kaiden.sh"'
+          echo "MACARON_APP_THEMES=light,dark"
           # Read on Windows (and macOS): on Linux Kaiden follows XDG (~/.config/kaiden, ~/.local/share/kaiden).
           echo "KAIDEN_HOME_DIR=$RUNNER_TEMP/kaiden-home"
         } >> "$GITHUB_ENV"
@@ -143,7 +147,10 @@ runs:
       run: |
         set -euo pipefail
         mkdir -p "$MACARON_ENV/tools"
-        cp "$ACTION_PATH/tools/package.json" "$ACTION_PATH/tools/package-lock.json" "$ACTION_PATH/tools/screenshot.mjs" "$MACARON_ENV/tools/"
+        # The tools CLI of environments/podman-desktop/tools (tools/ links to it; run.yml copies the link as
+        # a folder). The whole src/, so a new command needs no change here. Node runs the TypeScript
+        # directly; --omit=dev leaves out typescript and the types, which only the tests use.
+        cp -R "$ACTION_PATH/tools/package.json" "$ACTION_PATH/tools/package-lock.json" "$ACTION_PATH/tools/src" "$MACARON_ENV/tools/"
         npm ci --prefix "$MACARON_ENV/tools" --no-fund --no-audit --omit=dev
         jq -n --arg server "$MACARON_ENV/tools/node_modules/electron-test-mcp/dist/index.js" \
           '{ mcpServers: { "kaiden-mcp": { type: "stdio", command: "node", args: [$server] } } }' > "$MACARON_ENV/mcp.json"
