@@ -4,7 +4,11 @@
   "description": "What the agent uses to drive Podman Desktop: the MCP server of Podman Desktop's mcp-testing skill, and Playwright for screenshots. Pinned by package-lock.json.",
   "type": "module",
   "dependencies": {
+    "colorjs.io": "0.7.1",
     "electron-test-mcp": "0.1.0",
     "playwright": "1.64.0"
+  },
+  "scripts": {
+    "test": "node contrast.selftest.mjs"
   }
 }

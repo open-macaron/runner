@@ -94,7 +94,7 @@ runs:
       run: |
         set -euo pipefail
         mkdir -p "$MACARON_ENV/tools"
-        cp "$ACTION_PATH/tools/package.json" "$ACTION_PATH/tools/package-lock.json" "$ACTION_PATH/tools/screenshot.mjs" "$MACARON_ENV/tools/"
+        cp "$ACTION_PATH/tools/package.json" "$ACTION_PATH/tools/package-lock.json" "$ACTION_PATH/tools/screenshot.mjs" "$ACTION_PATH/tools/contrast.mjs" "$MACARON_ENV/tools/"
         npm ci --prefix "$MACARON_ENV/tools" --no-fund --no-audit --omit=dev
         skill_checkout="$RUNNER_TEMP/podman-desktop-skill"
         git init --quiet "$skill_checkout"
