@@ -29,6 +29,6 @@ Podman Desktop was built from this repository's checkout (`pnpm build`) and is r
    ```
    Keep the files out of the repository checkout.
 
-Comparing two builds (a pull request and its base): `node "$MACARON_ENV/tools/compose.mjs" --before A.png --after B.png --out F.png` turns the two captures into one image cropped to the change and the notes, labeled with `--label-before`/`--label-after` and annotated with `--annotate notes.json` (format at the top of the file). `--scale` is the captures' scale (default 2, as from `screenshot.mjs --scale 2`; pass `--scale 1` for plain screenshots). Attach that composite rather than the raw captures.
+Comparing two builds (a pull request and its base): `node "$MACARON_ENV/tools/src/cli.ts" compose --before A.png --after B.png --out F.png` turns the two captures into one image cropped to the change and the notes, labeled with `--label-before`/`--label-after` and annotated with `--annotate notes.json` (`compose --help` gives the format). `--scale` is the captures' scale (default 2, as from `screenshot --scale 2`; pass `--scale 1` for plain screenshots). Attach that composite rather than the raw captures.
 
 Logs: `$MACARON_ENV/podman-desktop.log` (the application), `$MACARON_ENV/build.log`, `$MACARON_ENV/machine-init.log`.
