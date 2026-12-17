@@ -29,6 +29,6 @@ Podman Desktop was built from this repository's checkout (`pnpm build`) and is r
    ```
    Keep the files out of the repository checkout.
 
-Contrast is measured, never estimated: `node "$MACARON_ENV/tools/contrast.mjs" --pairs 'FG,BG'` (any CSS colors, alpha composited) prints the WCAG ratio and AA/AAA results.
+Contrast is measured, never estimated: `node "$MACARON_ENV/tools/src/cli.ts" contrast --pairs 'FG,BG'` (any CSS colors, alpha composited) prints the WCAG ratio and AA/AAA results.
 
 Logs: `$MACARON_ENV/podman-desktop.log` (the application), `$MACARON_ENV/build.log`, `$MACARON_ENV/machine-init.log`.
