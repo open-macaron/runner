@@ -12,6 +12,7 @@ by their `.ts` name.
 src/cli.ts             the command list and exit codes: 0 done, 1 failed, 2 wrong usage
 src/commands/<name>.ts one command: summary, usage and run (src/lib/command.ts)
 src/lib/               shared code: the CDP connection (app.ts), themes (theme.ts), what the preload exposes
+src/assets/            files a command reads at run time (the Inter font for compose), copied with src/
 test/<name>.test.ts    node:test against test/fixtures/fake-app.html in headless Chromium (test/helpers.ts)
 ```
 

@@ -4,11 +4,12 @@
 //   node "$MACARON_ENV/tools/src/cli.ts" <command> --help
 //
 // Exit status: 0 done, 1 failed, 2 wrong usage.
+import compose from "./commands/compose.ts";
 import contrast from "./commands/contrast.ts";
 import screenshot from "./commands/screenshot.ts";
 import { type Command, UsageError } from "./lib/command.ts";
 
-const commands: Record<string, Command> = { contrast, screenshot };
+const commands: Record<string, Command> = { compose, contrast, screenshot };
 
 const list = Object.entries(commands)
   .map(([name, command]) => `  ${name.padEnd(12)} ${command.summary}`)
