@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { type FakeApp, pixel, pngSize, startFakeApp } from "./helpers.ts";
@@ -72,6 +72,13 @@ test("--scale 2 --selector larger than the window fails, scale restored", async 
   assert.equal(r.status, 1);
   assert.match(r.stderr, /larger than the window/);
   assert.equal(await devicePixelRatio(), 1);
+});
+
+test("--size --selector larger than the window fails without blaming --scale, size restored", async () => {
+  const r = await app.cli("screenshot", "--out", out("big2.png"), "--size", "520x900", "--selector", "body");
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /larger than the window; capture it without --scale or --size/);
+  assert.equal(await app.page.evaluate(() => window.innerWidth), viewportWidth);
 });
 
 test("--themes all: one file per theme, each in its theme, original restored", async () => {
@@ -157,6 +164,15 @@ test("wrong usage exits 2 and writes nothing", async () => {
     ["--out", out("x.jpg"), "--scale", "2"],
     ["--out", out("x"), "--themes", "light"],
     ["--out", out("x.png"), "--unknown"],
+    ["--out", out("x.png"), "--size", "520"],
+    ["--out", out("x.png"), "--size", "4001x900"],
+    ["--out", out("x.jpg"), "--size", "520x900"],
+    ["--out", out("x.png"), "--steps", out("missing.json")],
+    ...[[{ click: 1 }], [{ wait: -1 }], [{ wait: 10_001 }], [{ wait: "5" }], [{ eval: 3 }], [{ click: "#a", wait: 1 }], { click: "#a" }].map((bad, i) => {
+      const file = out(`badargs${i}.json`);
+      writeFileSync(file, JSON.stringify(bad));
+      return ["--out", out("x.png"), "--steps", file];
+    }),
   ];
   for (const args of cases) {
     const r = await app.cli("screenshot", ...args);
@@ -170,4 +186,87 @@ test("a .jpg without --scale or --themes is still a JPEG", async () => {
   const r = await app.cli("screenshot", "--out", out("plain.jpg"));
   assert.equal(r.status, 0, r.stderr);
   assert.equal(readFileSync(out("plain.jpg")).subarray(0, 2).toString("hex"), "ffd8");
+});
+
+const writeSteps = (name: string, steps: unknown): string => {
+  const file = out(name);
+  writeFileSync(file, JSON.stringify(steps));
+  return file;
+};
+const grab = async (name: string, ...extra: string[]): Promise<string> => {
+  const r = await app.cli("screenshot", "--out", out(name), ...extra);
+  assert.equal(r.status, 0, r.stderr);
+  return readFileSync(out(name)).toString("base64");
+};
+const freezeStyles = (): Promise<number> => app.page.evaluate(() => document.querySelectorAll("style[data-macaron-freeze]").length);
+
+test("--size 520x900, viewport restored", async () => {
+  const r = await app.cli("screenshot", "--out", out("size.png"), "--size", "520x900");
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(pngSize(out("size.png")), { width: 520, height: 900 });
+  assert.equal(await app.page.evaluate(() => window.innerWidth), viewportWidth);
+});
+
+test("--steps click changes the image", async () => {
+  const steps = writeSteps("steps.json", [{ waitFor: "#box" }, { click: "#toggle" }, { eval: "new Promise((r) => setTimeout(r, 10))" }, { wait: 10 }]);
+  const before = await grab("before.png", "--selector", "#box");
+  const after = await grab("after.png", "--selector", "#box", "--steps", steps);
+  assert.notEqual(before, after);
+  await app.page.evaluate(() => {
+    document.getElementById("box")?.style.removeProperty("background");
+  });
+});
+
+test("--steps failing step exits 1 naming it, restores", async () => {
+  const steps = writeSteps("bad.json", [{ waitFor: "#nope" }]);
+  const r = await app.cli("screenshot", "--out", out("bad.png"), "--steps", steps, "--size", "520x900", "--themes", "light");
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /step 0 \(waitFor\)/);
+  assert.equal(await appearance(), "dark");
+  assert.equal(await app.page.evaluate(() => window.innerWidth), viewportWidth);
+});
+
+test("--freeze makes captures identical, without it they differ", async () => {
+  const frozenA = await grab("fa.png", "--freeze");
+  await app.page.waitForTimeout(300);
+  assert.equal(await grab("fb.png", "--freeze"), frozenA);
+  assert.equal(await freezeStyles(), 0);
+  const a = await grab("ma.png");
+  await app.page.waitForTimeout(300);
+  assert.notEqual(await grab("mb.png"), a);
+});
+
+test("--steps with --themes: the state is reached once, captured per theme", async () => {
+  await app.page.evaluate(() => {
+    const w = window as unknown as { clicks: number };
+    w.clicks = 0;
+    document.getElementById("toggle")?.addEventListener("click", () => w.clicks++);
+  });
+  const steps = writeSteps("once.json", [{ click: "#toggle" }]);
+  const r = await app.cli("screenshot", "--out", out("stp.png"), "--steps", steps, "--themes", "light,dark");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(await app.page.evaluate(() => (window as unknown as { clicks: number }).clicks), 1);
+  for (const theme of ["light", "dark"]) assert.ok(existsSync(out(`stp-${theme}.png`)), theme);
+  await app.page.evaluate(() => {
+    document.getElementById("box")?.style.removeProperty("background");
+  });
+});
+
+test("--freeze survives a step that navigates", async () => {
+  const steps = writeSteps("nav.json", [{ eval: "setTimeout(() => location.reload(), 0)" }, { wait: 800 }]);
+  const navigated = await grab("na.png", "--freeze", "--steps", steps);
+  // The reload restarted #mover, so it only matches a plain frozen capture if the freeze was applied again after it.
+  assert.equal(await grab("nb.png", "--freeze"), navigated);
+  assert.equal(await freezeStyles(), 0);
+});
+
+test("--steps hung eval times out, restores", async () => {
+  const steps = writeSteps("hang.json", [{ eval: "new Promise(() => {})" }]);
+  const t0 = Date.now();
+  const r = await app.cli("screenshot", "--out", out("h.png"), "--steps", steps, "--themes", "light", "--freeze");
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /step 0 \(eval\)/);
+  assert.ok(Date.now() - t0 < 20_000);
+  assert.equal(await appearance(), "dark");
+  assert.equal(await freezeStyles(), 0);
 });

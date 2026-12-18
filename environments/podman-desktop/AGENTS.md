@@ -21,7 +21,7 @@ Podman Desktop was built from this repository's checkout (`pnpm build`) and is r
    node "$MACARON_ENV/tools/src/cli.ts" screenshot --out "$RUNNER_TEMP/settings.png" --selector 'CSS selector'
    ```
 
-   Only when scale or theme matters: `--scale 2` captures at 2× pixels, `--themes all` (or `light,dark,hc-light,hc-dark` in any mix) writes one `FILE-<theme>.png` per theme and restores the original theme. Both need an `--out` ending in `.png`. `node "$MACARON_ENV/tools/src/cli.ts" --help` lists the tools.
+   Only when scale or theme matters: `--scale 2` captures at 2× pixels, `--themes all` (or `light,dark,hc-light,hc-dark` in any mix) writes one `FILE-<theme>.png` per theme and restores the original theme. Both need an `--out` ending in `.png`. To capture the same state on two builds: `--steps FILE.json` replays `click`, `waitFor`, `eval` and `wait` steps first, `--size WxH` sets the viewport in CSS pixels, and `--freeze` stops animations. `--size` needs a `.png` `--out` too. `node "$MACARON_ENV/tools/src/cli.ts" --help` lists the tools.
 
 2. Attach it, and use the printed reference in your message or pull request body:
    ```sh
